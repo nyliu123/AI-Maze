@@ -1,0 +1,13 @@
+{
+  "model_name": "gpt-5.5",
+  "api_key": "",
+  "base_url": "https://api.openai.com/v1",
+  "cli_defaults": {
+    "width": 8,
+    "height": 8,
+    "seed": 8,
+    "host": "http://localhost:11434",
+    "max_steps": 100,
+    "context_size": 32768
+  }
+}

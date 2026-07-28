@@ -1,0 +1,59 @@
+from __future__ import annotations
+
+import argparse
+import sys
+
+from maze_ollama.settings import load_settings
+
+
+def main() -> None:
+    settings = load_settings()
+    cli_defaults = settings["cli_defaults"]
+    parser = argparse.ArgumentParser(
+        description="Control a maze robot with AI",
+        formatter_class=lambda prog: argparse.ArgumentDefaultsHelpFormatter(
+            prog,
+            max_help_position=32,
+        ),
+    )
+    parser.add_argument("--width", type=int, default=cli_defaults["width"], help="Set the maze width")
+    parser.add_argument("--height", type=int, default=cli_defaults["height"], help="Set the maze height")
+    parser.add_argument("--seed", type=int, default=cli_defaults["seed"], help="Set the maze generation seed")
+    parser.add_argument(
+        "--host",
+        default=cli_defaults["host"],
+        help="Ollama URL",
+    )
+    parser.add_argument(
+        "--max-steps",
+        type=int,
+        default=cli_defaults["max_steps"],
+        help="Maximum actions per maze run",
+    )
+    parser.add_argument(
+        "--context-size",
+        type=int,
+        default=cli_defaults["context_size"],
+        help="Ollama context window size",
+    )
+    parser.add_argument("--model-name", default=settings["model_name"], help="OpenAI model name")
+    parser.add_argument(
+        "--api-key",
+        default=argparse.SUPPRESS,
+        help="OpenAI-compatible API key (otherwise loaded from settings.json)",
+    )
+    parser.add_argument("--base-url", default=settings["base_url"], help="OpenAI-compatible API base URL")
+    args = parser.parse_args()
+    if not hasattr(args, "api_key"):
+        args.api_key = settings["api_key"]
+    from maze_ollama.gui import launch_gui
+
+    try:
+        launch_gui(args)
+    except Exception as exc:
+        print(f"Unable to start the GUI: {exc}", file=sys.stderr)
+        raise SystemExit(1) from exc
+
+
+if __name__ == "__main__":
+    main()
