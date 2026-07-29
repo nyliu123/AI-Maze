@@ -460,13 +460,13 @@ class ConversationView(tk.Frame):
             avatar.create_polygon(18, 8, 27, 12, 25, 24, 18, 29, 11, 24, 9, 12, fill="#ffffff", outline="")
             avatar.create_line(14, 18, 17, 21, 23, 14, fill=PRIMARY, width=2)
         else:
-            avatar.create_oval(1, 1, 35, 35, fill=PRIMARY, outline="")
-            avatar.create_line(18, 7, 18, 11, fill="#ffffff", width=2)
-            avatar.create_oval(16, 5, 20, 9, fill="#ffffff", outline="")
-            avatar.create_rectangle(9, 11, 27, 26, outline="#ffffff", width=2)
-            avatar.create_oval(13, 16, 16, 19, fill="#ffffff", outline="")
-            avatar.create_oval(20, 16, 23, 19, fill="#ffffff", outline="")
-            avatar.create_line(13, 22, 23, 22, fill="#ffffff", width=2)
+            avatar.create_oval(1, 1, 35, 35, fill="#ffffff", outline="")
+            avatar.create_line(18, 7, 18, 11, fill=PRIMARY, width=2)
+            avatar.create_oval(16, 5, 20, 9, fill=PRIMARY, outline="")
+            avatar.create_rectangle(9, 11, 27, 26, outline=PRIMARY, width=2)
+            avatar.create_oval(13, 16, 16, 19, fill=PRIMARY, outline="")
+            avatar.create_oval(20, 16, 23, 19, fill=PRIMARY, outline="")
+            avatar.create_line(13, 22, 23, 22, fill=PRIMARY, width=2)
         return identity
 
     @staticmethod

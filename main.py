@@ -8,6 +8,7 @@ from maze_ollama.settings import load_settings
 
 def main() -> None:
     settings = load_settings()
+    online_model = settings["online_model"]
     cli_defaults = settings["cli_defaults"]
     parser = argparse.ArgumentParser(
         description="Control a maze robot with AI",
@@ -36,16 +37,22 @@ def main() -> None:
         default=cli_defaults["context_size"],
         help="Ollama context window size",
     )
-    parser.add_argument("--model-name", default=settings["model_name"], help="OpenAI model name")
+    parser.add_argument(
+        "--model-provider",
+        choices=("openai", "anthropic"),
+        default=online_model["model_provider"],
+        help="Hosted model API provider",
+    )
+    parser.add_argument("--model-name", default=online_model["model_name"], help="Hosted model name")
     parser.add_argument(
         "--api-key",
         default=argparse.SUPPRESS,
-        help="OpenAI-compatible API key (otherwise loaded from settings.json)",
+        help="Hosted model API key (otherwise loaded from settings.json)",
     )
-    parser.add_argument("--base-url", default=settings["base_url"], help="OpenAI-compatible API base URL")
+    parser.add_argument("--base-url", default=online_model["base_url"], help="Hosted model API base URL")
     args = parser.parse_args()
     if not hasattr(args, "api_key"):
-        args.api_key = settings["api_key"]
+        args.api_key = online_model["api_key"]
     from maze_ollama.gui import launch_gui
 
     try:

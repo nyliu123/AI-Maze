@@ -12,11 +12,33 @@ class ModelChangeTests(unittest.TestCase):
         selected_model = SimpleNamespace(get=lambda: "new-model")
         conversation = SimpleNamespace(names=[], set_ai_name=lambda name: conversation.names.append(name))
         app = SimpleNamespace(
+            goal=(7, 7),
+            _current_position=lambda: (0, 0),
             running=False,
             pending=False,
             stopping=False,
             animating=False,
             selected_model=selected_model,
+            _controller_name=lambda: "new-model",
+            conversation=conversation,
+            reset_calls=0,
+        )
+        app.reset = lambda: setattr(app, "reset_calls", app.reset_calls + 1)
+
+        MazeApp.change_model(app)
+
+        self.assertEqual(conversation.names, ["new-model"])
+        self.assertEqual(app.reset_calls, 1)
+
+    def test_model_change_at_goal_resets_even_during_final_animation(self):
+        conversation = SimpleNamespace(names=[], set_ai_name=lambda name: conversation.names.append(name))
+        app = SimpleNamespace(
+            goal=(7, 7),
+            _current_position=lambda: (7, 7),
+            running=False,
+            pending=False,
+            stopping=False,
+            animating=True,
             _controller_name=lambda: "new-model",
             conversation=conversation,
             reset_calls=0,
@@ -50,11 +72,40 @@ class ModelChangeTests(unittest.TestCase):
     def test_display_suffix_is_not_part_of_openai_model_name(self):
         app = MazeApp.__new__(MazeApp)
         app.selected_model = SimpleNamespace(get=lambda: "gpt-test (online)")
-        app.args = SimpleNamespace(api_key="secret", base_url="https://example.test/v1")
+        app.args = SimpleNamespace(
+            model_provider="openai",
+            api_key="secret",
+            base_url="https://example.test/v1",
+        )
 
         navigator = app._new_navigator()
 
         self.assertEqual(navigator.model, "gpt-test")
+
+    def test_online_model_uses_anthropic_provider(self):
+        app = MazeApp.__new__(MazeApp)
+        app.selected_model = SimpleNamespace(get=lambda: "claude-test (online)")
+        app.args = SimpleNamespace(
+            model_provider="anthropic",
+            api_key="secret",
+            base_url="https://example.test/v1",
+        )
+
+        navigator = app._new_navigator()
+
+        self.assertEqual(navigator.model, "claude-test")
+
+    def test_unknown_model_provider_is_rejected(self):
+        app = MazeApp.__new__(MazeApp)
+        app.selected_model = SimpleNamespace(get=lambda: "test-model (online)")
+        app.args = SimpleNamespace(
+            model_provider="unknown",
+            api_key="secret",
+            base_url="https://example.test/v1",
+        )
+
+        with self.assertRaisesRegex(ValueError, "Unknown model provider"):
+            app._new_navigator()
 
     def test_controller_without_type_suffix_is_rejected(self):
         app = MazeApp.__new__(MazeApp)
@@ -84,6 +135,61 @@ class PauseResumeTests(unittest.TestCase):
         MazeApp._show_request_prompt(app, "DFS observation")
 
         self.assertEqual(app.prompts, [])
+
+
+class _Control:
+    def __init__(self):
+        self.options = {}
+        self.manager = "pack"
+
+    def configure(self, **options):
+        self.options.update(options)
+
+    def pack(self, **_options):
+        self.manager = "pack"
+
+    def pack_forget(self):
+        self.manager = ""
+
+    def winfo_manager(self):
+        return self.manager
+
+
+class FinishedControlTests(unittest.TestCase):
+    def test_model_selector_and_reset_remain_enabled_at_goal(self):
+        controls = [_Control() for _ in range(3)]
+        app = SimpleNamespace(
+            manual_mode=SimpleNamespace(get=lambda: False),
+            goal=(7, 7),
+            _current_position=lambda: (7, 7),
+            running=False,
+            paused=False,
+            pending=False,
+            stopping=False,
+            animating=True,
+            draw_mode_switch=lambda: None,
+            mode_switch=_Control(),
+            model_box=_Control(),
+            start_button=_Control(),
+            step_button=_Control(),
+            reset_button=_Control(),
+            manual_buttons=controls,
+            model_section=_Control(),
+            auto_buttons=_Control(),
+            conversation=_Control(),
+            manual_buttons_frame=_Control(),
+            info_label=_Control(),
+            _conversation_enabled=lambda: True,
+        )
+
+        MazeApp.update_control_states(app)
+
+        self.assertEqual(app.mode_switch.options["state"], "disabled")
+        self.assertEqual(app.model_box.options["state"], "readonly")
+        self.assertEqual(app.start_button.options["state"], "disabled")
+        self.assertEqual(app.step_button.options["state"], "disabled")
+        self.assertEqual(app.reset_button.options["state"], "normal")
+        self.assertTrue(all(control.options["state"] == "disabled" for control in controls))
 
 
 class ForwardObservationTests(unittest.TestCase):

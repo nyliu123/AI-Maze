@@ -1,2 +1,1 @@
-"""Maze navigation controlled by an Ollama model."""
-
+"""Maze navigation controlled by local and hosted AI models."""

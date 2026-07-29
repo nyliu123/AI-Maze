@@ -8,6 +8,7 @@ import tkinter as tk
 from tkinter import ttk
 
 from maze_ollama.agent import Action, InvalidModelOutput, OllamaNavigator
+from maze_ollama.anthropic import AnthropicNavigator
 from maze_ollama.conversation import ConversationView
 from maze_ollama.dfs import SimpleDFSNavigator
 from maze_ollama.maze import DELTAS, DIR_NAMES, EAST, Maze
@@ -136,7 +137,14 @@ class MazeApp:
         if selected_model.endswith(POLICY_SUFFIX):
             return SimpleDFSNavigator(self.maze, self.start, self.goal)
         if selected_model.endswith(ONLINE_SUFFIX):
-            return OpenAINavigator(
+            provider = self.args.model_provider.lower()
+            navigator_class = {
+                "openai": OpenAINavigator,
+                "anthropic": AnthropicNavigator,
+            }.get(provider)
+            if navigator_class is None:
+                raise ValueError(f"Unknown model provider: {self.args.model_provider}")
+            return navigator_class(
                 selected_model.removesuffix(ONLINE_SUFFIX),
                 self.args.api_key,
                 self.args.base_url,
@@ -163,7 +171,9 @@ class MazeApp:
         return self.selected_model.get() != DFS_MODEL
 
     def change_model(self, _event=None):
-        if not (self.running or self.pending or self.stopping or self.animating):
+        if self._current_position() == self.goal or not (
+            self.running or self.pending or self.stopping or self.animating
+        ):
             self.conversation.set_ai_name(self._controller_name())
             self.reset()
 
@@ -243,18 +253,21 @@ class MazeApp:
 
     def update_control_states(self):
         manual = self.manual_mode.get()
+        finished = self._current_position() == self.goal
         busy = not manual and (self.running or self.pending or self.stopping or self.animating)
         self.draw_mode_switch()
-        self.mode_switch.configure(state="disabled" if busy else "normal")
-        self.model_box.configure(state="disabled" if manual or busy else "readonly")
+        self.mode_switch.configure(state="disabled" if busy or finished else "normal")
+        self.model_box.configure(
+            state="disabled" if manual or (busy and not finished) else "readonly"
+        )
         self.start_button.configure(
             text="Pause" if self.running else ("Continue" if self.paused else "Start"),
-            state="disabled" if manual or (not self.running and (self.pending or self.stopping or self.animating)) else "normal",
+            state="disabled" if finished or manual or (not self.running and (self.pending or self.stopping or self.animating)) else "normal",
         )
-        self.step_button.configure(state="disabled" if manual or busy else "normal")
-        self.reset_button.configure(state="disabled" if busy else "normal")
+        self.step_button.configure(state="disabled" if finished or manual or busy else "normal")
+        self.reset_button.configure(state="normal" if finished else ("disabled" if busy else "normal"))
         for button in self.manual_buttons:
-            button.configure(state="normal" if manual and not self.animating else "disabled")
+            button.configure(state="normal" if manual and not self.animating and not finished else "disabled")
         if manual:
             self.model_section.pack_forget()
             self.auto_buttons.pack_forget()
@@ -286,13 +299,18 @@ class MazeApp:
         manual = self.manual_mode.get()
         auto = not manual
         self.mode_text.set("Manual Mode" if manual else "Auto Mode")
-        track = "#0015ff" if auto else "#e9e9ea"
+        disabled = self._current_position() == self.goal or (
+            auto and (self.running or self.pending or self.stopping or self.animating)
+        )
+        track = "#d1d1d1" if disabled else ("#0015ff" if auto else "#e9e9ea")
         canvas.create_oval(1, 1, 32, 32, fill=track, outline="")
         canvas.create_oval(21, 1, 52, 32, fill=track, outline="")
         canvas.create_rectangle(16, 1, 37, 32, fill=track, outline="")
         knob_left = 23 if auto else 3
-        canvas.create_oval(knob_left + 1, 4, knob_left + 27, 30, fill="#b7b7b7", outline="")
-        canvas.create_oval(knob_left, 2, knob_left + 27, 29, fill="#ffffff", outline="")
+        knob_shadow = "#c4c4c4" if disabled else "#b7b7b7"
+        knob = "#eeeeee" if disabled else "#ffffff"
+        canvas.create_oval(knob_left + 1, 4, knob_left + 27, 30, fill=knob_shadow, outline="")
+        canvas.create_oval(knob_left, 2, knob_left + 27, 29, fill=knob, outline="")
 
     def manual_action(self, kind: str):
         if (
@@ -805,12 +823,12 @@ def launch_gui(args: argparse.Namespace) -> None:
         models = [model + LOCAL_SUFFIX for model in list_llm_models(args.host)]
     except Exception:
         models = []
-    openai_model = args.model_name + ONLINE_SUFFIX
+    hosted_model = args.model_name + ONLINE_SUFFIX
     if args.api_key:
-        models.append(openai_model)
+        models.append(hosted_model)
     models.append(DFS_MODEL)
     if not args.api_key:
-        models.append(openai_model)
+        models.append(hosted_model)
     root = tk.Tk()
     MazeApp(root, args, models)
     root.mainloop()

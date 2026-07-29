@@ -1,6 +1,8 @@
+s
+
 # AI Maze
 
-AI Maze is a Tkinter maze visualizer that can be controlled by a local Ollama model, an OpenAI-compatible Chat Completions API, a deterministic depth-first search solver, or the keyboard.
+AI Maze is a Tkinter maze visualizer that can be controlled by a local Ollama model, an OpenAI-compatible Chat Completions API, Anthropic's Messages API, a deterministic depth-first search solver, or the keyboard.
 
 The interface provides a centered bird's-eye view, an animated first-person player view, run controls, collision and action counters, and a live conversation panel for language-model navigators. The conversation panel is hidden for the DFS solver and in manual mode.
 
@@ -9,6 +11,7 @@ The interface provides a centered bird's-eye view, an animated first-person play
 - Randomized perfect-maze generation with configurable dimensions and seed.
 - Ollama model discovery with embedding models filtered out and each controller marked `(local)`.
 - OpenAI-compatible model support using JSON Schema structured output and marked `(online)`.
+- Anthropic model support using a forced action tool; selected through `online_model.model_provider` and shown as `(online)`.
 - An offline `Simple DFS (policy)` navigator that requires no model service or API key.
 - Automatic, single-step, and manual navigation modes.
 - `W/A/D` and arrow-key controls in manual mode.
@@ -21,7 +24,7 @@ The interface provides a centered bird's-eye view, an animated first-person play
 - Python 3.10 or newer.
 - Tkinter, normally included with standard Windows Python installations.
 - Optional: [Ollama](https://ollama.com/) and at least one downloaded chat model.
-- Optional: an OpenAI or OpenAI-compatible API key.
+- Optional: an OpenAI-compatible or Anthropic API key.
 
 The project uses only the Python standard library at runtime.
 
@@ -44,17 +47,20 @@ ollama pull llama3.2
 python main.py
 ```
 
-At startup, the application attempts to connect to the configured Ollama host and starts the local Ollama service when necessary. Available text models are added to the navigator selector. If Ollama is unavailable, the application still opens with DFS and OpenAI-compatible options.
+At startup, the application attempts to connect to the configured Ollama host and starts the local Ollama service when necessary. Available text models are added to the navigator selector. If Ollama is unavailable, the application still opens with DFS and the OpenAI-compatible or Anthropic provider selected by`online_model.model_provider`.
 
-### OpenAI-Compatible API
+### Hosted Model API
 
-Edit `settings.json` and provide the model, key, and API base URL:
+Edit `settings.json` and select `openai` or `anthropic` with `online_model.model_provider`. The remaining hosted-model fields are kept in the same `online_model` object and shared by both providers.
 
 ```json
 {
-  "model_name": "gpt-4.1-mini",
-  "api_key": "YOUR_API_KEY",
-  "base_url": "https://api.openai.com/v1",
+  "online_model": {
+    "model_provider": "openai",
+    "model_name": "gpt-4.1-mini",
+    "api_key": "PLACE_YOUR_API_KEY_HERE",
+    "base_url": "https://api.openai.com/v1"
+  },
   "cli_defaults": {
     "width": 8,
     "height": 8,
@@ -66,25 +72,30 @@ Edit `settings.json` and provide the model, key, and API base URL:
 }
 ```
 
-Select `<model_name> (online)` in the navigator list after starting the application. Ollama controllers use the `<model_name> (local)` label. Controller routing is determined by the `(online)`, `(local)`, or `(policy)` suffix. The API implementation calls `<base_url>/chat/completions` and requests one maze action using a strict JSON Schema response format.
+Select `<model_name> (online)` in the navigator list after starting the application. With `online_model.model_provider` set to `openai`, the application calls `<base_url>/chat/completions` and requests one maze action using a strict JSON Schema response format.
 
-Do not commit a real API key. The `--api-key` command-line option can override the configured key without exposing its value in `--help` output.
+**NOTICE:**
+
+- **Do not commit a real API key;**
+- **The configured key value is not exposed in `--help` output;**
+- **`--model-provider`, `--model-name`, `--api-key`, and `--base-url` can override the configured provider settings.**
 
 ## Configuration and CLI Options
 
 Values in `settings.json` provide the application defaults. Explicit command-line arguments take precedence.
 
-| Option             | Purpose                        | Shipped default               |
-| ------------------ | ------------------------------ | ----------------------------- |
-| `--width`        | Maze width in cells            | `8`                         |
-| `--height`       | Maze height in cells           | `8`                         |
-| `--seed`         | Maze generation seed           | `8`                         |
-| `--host`         | Ollama service URL             | `http://localhost:11434`    |
-| `--max-steps`    | Maximum actions in one run     | `100`                       |
-| `--context-size` | Ollama context-window size     | `32768`                     |
-| `--model-name`   | OpenAI-compatible model name   | `gpt-4.1-mini`              |
-| `--api-key`      | OpenAI-compatible API key      | Loaded from`settings.json`  |
-| `--base-url`     | OpenAI-compatible API base URL | `https://api.openai.com/v1` |
+| Option               | Purpose                                           | Shipped default               |
+| -------------------- | ------------------------------------------------- | ----------------------------- |
+| `--width`          | Maze width in cells                               | `8`                         |
+| `--height`         | Maze height in cells                              | `8`                         |
+| `--seed`           | Maze generation seed                              | `8`                         |
+| `--host`           | Ollama service URL                                | `http://localhost:11434`    |
+| `--max-steps`      | Maximum actions in one run                        | `100`                       |
+| `--context-size`   | Ollama context-window size                        | `32768`                     |
+| `--model-provider` | Hosted API provider (`openai` or `anthropic`) | `openai`                    |
+| `--model-name`     | Hosted model name                                 | `gpt-4.1-mini`              |
+| `--api-key`        | Hosted model API key                              | Loaded from`settings.json`  |
+| `--base-url`       | Hosted model API base URL                         | `https://api.openai.com/v1` |
 
 Example:
 
@@ -94,9 +105,11 @@ python main.py --width 12 --height 10 --seed 42 --max-steps 200
 
 ## Navigation Modes
 
-### Language Models
+### Auto Mode
 
-Ollama and OpenAI-compatible navigators receive observations containing:
+Auto Mode supports continuous running, pause/continue, and single-step execution. It contains three navigator submodes: Local Model, Online Model, and Simple DFS Policy.
+
+The Local Model and Online Model submodes receive observations containing:
 
 - The initial position and heading.
 - The distance to the wall directly ahead.
@@ -107,23 +120,47 @@ Ollama and OpenAI-compatible navigators receive observations containing:
 
 The model must return exactly one action:
 
+1. `left` rotates the player 90 degrees left:
+
 ```json
 {"action": "left"}
 ```
+
+2. `right` rotates the player 90 degrees right:
 
 ```json
 {"action": "right"}
 ```
 
+3. `forward` moves the player exactly one cell forward:
+
 ```json
 {"action": "forward"}
 ```
 
-`left` and `right` rotate the player 90 degrees. `forward` moves exactly one cell. Common formatting mistakes are repaired when possible; invalid output is displayed and retried automatically up to two times. Conversation history is resent with subsequent requests.
+**NOTICE:**
 
-### Simple DFS
+- **Common formatting mistakes are repaired when possible;**
+- **Invalid output is displayed and retried automatically up to 2 times;**
+- **Conversation history is resent with subsequent requests.**
 
-`Simple DFS (policy)` computes a deterministic route through the generated maze and converts that route into the same left, right, and forward actions used by model navigators. It does not make network requests or use the live conversation panel.
+#### A. Local Model
+
+The Local Model submode uses a model discovered from the configured Ollama service. Local navigators are marked with the `(local)` suffix and show their observations and actions in the live conversation panel.
+
+![Local Ollama model navigating the maze](assets/local_model.png)
+
+#### B. Online Model
+
+The Online Model submode uses the OpenAI-compatible or Anthropic provider configured in `online_model`. Online navigators are marked with the `(online)` suffix and use the same live conversation interface as local models.
+
+![Online model navigating the maze with live conversation](assets/online_model.png)
+
+#### C. Policy
+
+The Policy(simple DFS) submode computes a deterministic route through the generated maze and converts that route into the same left, right, and forward actions used by model navigators. It does not make network requests or use the live conversation panel.
+
+![Simple DFS policy at the maze goal](assets/policy.png)
 
 ### Manual Mode
 
@@ -135,24 +172,46 @@ Switch to Manual Mode to hide model-specific controls and navigate with the on-s
 | Turn left    | `A` or `Left`  |
 | Turn right   | `D` or `Right` |
 
+![Manual mode with keyboard and on-screen controls](assets/manual.png)
+
 ## Project Structure
 
 ```text
-main.py                    CLI entry point and settings integration
-settings.json              OpenAI settings and CLI defaults
-maze_ollama/
-  agent.py                 Ollama navigator, prompts, history, and action parsing
-  conversation.py          Tkinter live-conversation widgets
-  dfs.py                   Deterministic DFS navigator
-  gui.py                   Application state, controls, animation, and orchestration
-  maze.py                  Maze generation and movement rules
-  models.py                Ollama model discovery and filtering
-  ollama.py                Local Ollama availability and startup
-  openai.py                OpenAI-compatible navigator
-  renderer3d.py            First-person ray-cast renderer
-  settings.py              Settings loading and default merging
-  streaming.py             Ollama streaming-response reader
-tests/                      Standard-library unittest suite
+AI Maze/
+├── main.py                    # Entry point
+├── settings.json              # Runtime settings
+├── requirements.txt           # Dependencies
+├── README.md                  # Project guide
+├── LICENSE                    # MIT license
+├── assets/                    # Screenshots
+│   ├── local_model.png        # Local mode
+│   ├── online_model.png       # Online mode
+│   ├── policy.png             # DFS mode
+│   └── manual.png             # Manual mode
+├── maze_ollama/               # Application package
+│   ├── __init__.py            # Package marker
+│   ├── agent.py               # Ollama navigator
+│   ├── anthropic.py           # Anthropic navigator
+│   ├── conversation.py        # Conversation UI
+│   ├── dfs.py                 # DFS navigator
+│   ├── gui.py                 # App controller
+│   ├── maze.py                # Maze rules
+│   ├── models.py              # Model discovery
+│   ├── ollama.py              # Ollama startup
+│   ├── openai.py              # OpenAI navigator
+│   ├── renderer3d.py          # First-person renderer
+│   ├── settings.py            # Settings loader
+│   └── streaming.py           # Stream parser
+└── tests/                     # Unit tests
+    ├── test_agent.py          # Agent tests
+    ├── test_anthropic.py      # Anthropic tests
+    ├── test_conversation.py   # Conversation tests
+    ├── test_dfs.py            # DFS tests
+    ├── test_gui.py            # GUI logic tests
+    ├── test_openai.py         # OpenAI tests
+    ├── test_renderer3d.py     # Renderer tests
+    ├── test_settings.py       # Settings tests
+    └── test_streaming.py      # Streaming tests
 ```
 
 The GUI coordinates navigators through a shared interface: `build_prompt`, `prepare_generation`, `decide`, and `stop_generation`. Provider-specific behavior remains in its own module, while maze generation and rendering are independent of the selected navigator.
@@ -171,7 +230,7 @@ Run a fast syntax and import compilation check:
 python -m compileall -q main.py maze_ollama tests
 ```
 
-The tests cover action parsing and history, streamed Ollama responses, OpenAI request construction, DFS route completion, settings merging, conversation scrolling, pause-message reuse, maze observations, and first-person marker projection.
+The tests cover action parsing and history, streamed Ollama responses, OpenAI and Anthropic request construction, DFS route completion, settings merging, conversation scrolling, pause-message reuse, maze observations, and first-person marker projection.
 
 ## Notes and Limitations
 

@@ -39,7 +39,7 @@ class OpenAINavigator(OllamaNavigator):
         path_side_walls: list[dict[str, bool]] | None = None,
     ) -> Action:
         if not self.api_key:
-            raise RuntimeError("OpenAI api_key is empty; set it in settings.json")
+            raise RuntimeError("OpenAI api_key is empty; set online_model.api_key in settings.json")
         observation = self._build_observation(
             front_distance,
             landmarks,
