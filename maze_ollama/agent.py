@@ -6,7 +6,7 @@ import json
 import re
 import threading
 from collections.abc import Callable
-from urllib import request
+from urllib import error, request
 
 from maze_ollama.streaming import read_chat_stream
 
@@ -56,13 +56,15 @@ class OllamaNavigator:
         model: str = "llama3.2",
         host: str = "http://localhost:11434",
         timeout: float = 30,
-        num_ctx: int = 32768,
+        num_ctx: int = 4096,
+        thinking_timeout: float = 600,
     ):
         self.model = model
         self.host = host.rstrip("/")
         self.url = self.host + "/api/chat"
         self.timeout = timeout
         self.num_ctx = num_ctx
+        self.thinking_timeout = thinking_timeout
         self.messages: list[dict] = []
         self._response_lock = threading.Lock()
         self._active_response = None
@@ -100,24 +102,32 @@ class OllamaNavigator:
             "model": self.model,
             "messages": [*self.messages, *new_messages],
             "stream": True,
+            "shift": True,
             "format": self.ACTION_SCHEMA,
-            "options": {"num_ctx": self.num_ctx},
+            "options": {
+                "num_ctx": self.num_ctx,
+                "num_keep": 512,
+                "num_predict": -1,
+            },
         }
         payload = json.dumps(body).encode()
         req = request.Request(self.url, data=payload, headers={"Content-Type": "application/json"})
-        with request.urlopen(req, timeout=self.timeout) as response:
-            with self._response_lock:
-                self._active_response = response
-            try:
-                if self._cancel_event.is_set():
-                    raise GenerationCancelled("Model generation was stopped")
-                result = read_chat_stream(response, on_progress)
-                if self._cancel_event.is_set():
-                    raise GenerationCancelled("Model generation was stopped")
-            finally:
+        try:
+            with request.urlopen(req, timeout=self.timeout) as response:
                 with self._response_lock:
-                    if self._active_response is response:
-                        self._active_response = None
+                    self._active_response = response
+                try:
+                    if self._cancel_event.is_set():
+                        raise GenerationCancelled("Model generation was stopped")
+                    result = read_chat_stream(response, on_progress, self.thinking_timeout)
+                    if self._cancel_event.is_set():
+                        raise GenerationCancelled("Model generation was stopped")
+                finally:
+                    with self._response_lock:
+                        if self._active_response is response:
+                            self._active_response = None
+        except error.HTTPError as exc:
+            raise RuntimeError(_http_error_message(exc)) from exc
         self.messages.extend(new_messages)
         self.messages.append(_assistant_history_message(result))
         response_text = _extract_response_text(result)
@@ -251,6 +261,16 @@ def _assistant_history_message(result: dict) -> dict:
         "content": str(result.get("response", "")),
         "thinking": str(result.get("thinking", "")),
     }
+
+
+def _http_error_message(exc: error.HTTPError) -> str:
+    """Include Ollama's JSON error detail instead of hiding it behind the status text."""
+    try:
+        body = exc.read().decode("utf-8", errors="replace")
+        detail = json.loads(body).get("error")
+    except (AttributeError, json.JSONDecodeError, OSError):
+        detail = None
+    return f"Ollama request failed (HTTP {exc.code}): {detail or exc.reason}"
 
 
 def _extract_response_text(result: dict) -> str:

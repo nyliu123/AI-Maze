@@ -3,8 +3,9 @@ from __future__ import annotations
 from types import SimpleNamespace
 import json
 import unittest
+from unittest.mock import patch
 
-from maze_ollama.streaming import read_chat_stream
+from maze_ollama.streaming import ThinkingTimedOut, read_chat_stream
 
 
 class _Socket:
@@ -56,6 +57,24 @@ class ChatStreamTests(unittest.TestCase):
         read_chat_stream(stream)
 
         self.assertEqual(stream.socket.timeouts, [])
+
+    def test_thinking_stops_at_time_limit(self):
+        stream = _Stream([{"message": {"role": "assistant", "thinking": "still thinking"}}])
+
+        with self.assertRaisesRegex(ThinkingTimedOut, "10 minutes"):
+            with patch("maze_ollama.streaming.time.monotonic", side_effect=[0, 601]):
+                read_chat_stream(stream, thinking_timeout=600)
+
+    def test_answer_content_ends_thinking_time_limit(self):
+        stream = _Stream(
+            [{"message": {"role": "assistant", "content": '{"action":"left"}'}, "done": True}]
+        )
+
+        with patch("maze_ollama.streaming.time.monotonic", return_value=601):
+            result = read_chat_stream(stream, thinking_timeout=600)
+
+        self.assertEqual(result["message"]["content"], '{"action":"left"}')
+        self.assertIn(None, stream.socket.timeouts)
 
 
 if __name__ == "__main__":

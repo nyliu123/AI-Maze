@@ -3,7 +3,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 import unittest
 
-from maze_ollama.conversation import ConversationView, _format_elapsed
+from maze_ollama.conversation import ConversationView, _ThinkingBlock, _format_elapsed
 
 
 class _Canvas:
@@ -108,6 +108,26 @@ class ThinkingDurationTests(unittest.TestCase):
 
     def test_includes_nonzero_minutes(self):
         self.assertEqual(_format_elapsed(62), "1 min 2s")
+
+
+class ThinkingScrollTests(unittest.TestCase):
+    def test_scroll_is_locked_to_latest_while_generating(self):
+        text = SimpleNamespace(scrolls=[], yview_scroll=lambda *args: text.scrolls.append(args))
+        block = SimpleNamespace(finished_elapsed=None, text=text)
+
+        result = _ThinkingBlock._on_mousewheel(block, SimpleNamespace(delta=120))
+
+        self.assertEqual(result, "break")
+        self.assertEqual(text.scrolls, [])
+
+    def test_user_can_scroll_after_generation_finishes(self):
+        text = SimpleNamespace(scrolls=[], yview_scroll=lambda *args: text.scrolls.append(args))
+        block = SimpleNamespace(finished_elapsed=10, text=text)
+
+        result = _ThinkingBlock._on_mousewheel(block, SimpleNamespace(delta=-120))
+
+        self.assertEqual(result, "break")
+        self.assertEqual(text.scrolls, [(1, "units")])
 
 
 if __name__ == "__main__":

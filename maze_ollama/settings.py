@@ -18,6 +18,7 @@ DEFAULT_SETTINGS = {
         "host": "http://localhost:11434",
         "max_steps": 100,
         "context_size": 32768,
+        "thinking_timeout_seconds": 600,
     },
 }
 

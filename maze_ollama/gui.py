@@ -30,7 +30,7 @@ class MazeApp:
         self.args = args
         self.models = models
         self.root.title("AI Maze")
-        self.root.minsize(1320, 920)
+        self.root.minsize(1560, 920)
 
         self.maze = Maze(args.width, args.height, args.seed)
         self.start = (0, 0)
@@ -73,7 +73,7 @@ class MazeApp:
         self.model_view.pack(fill=tk.X, pady=(6, 0))
         self.model_view.bind("<Configure>", lambda _event: self.draw_model_view())
 
-        panel = ttk.Frame(root, padding=(8, 16, 16, 16), width=540)
+        panel = ttk.Frame(root, padding=(8, 16, 16, 16), width=780)
         panel.pack(side=tk.RIGHT, fill=tk.Y)
         panel.pack_propagate(False)
         ttk.Label(panel, text="AI Maze", font=("Segoe UI", 18, "bold")).pack(anchor="w")
@@ -99,7 +99,7 @@ class MazeApp:
         self.model_box.bind("<<ComboboxSelected>>", self.change_model)
 
         self.info = tk.StringVar()
-        self.info_label = ttk.Label(panel, textvariable=self.info, justify=tk.LEFT, wraplength=500)
+        self.info_label = ttk.Label(panel, textvariable=self.info, justify=tk.LEFT, wraplength=740)
         self.info_label.pack(anchor="w", pady=(0, 16))
 
         self.manual_buttons_frame = ttk.Frame(panel)
@@ -153,7 +153,8 @@ class MazeApp:
             return OllamaNavigator(
                 selected_model.removesuffix(LOCAL_SUFFIX),
                 self.args.host,
-                num_ctx=getattr(self.args, "context_size", 32768),
+                num_ctx=getattr(self.args, "context_size", 4096),
+                thinking_timeout=getattr(self.args, "thinking_timeout", 600),
             )
         raise ValueError(f"Unknown navigator type: {selected_model}")
 

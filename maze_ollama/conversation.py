@@ -25,21 +25,19 @@ def _format_elapsed(seconds: int) -> str:
 
 
 class _ThinkingBlock:
-    """An independently expandable thinking trace for one assistant message."""
+    """A fixed-height, independently scrollable thinking trace."""
 
     def __init__(self, master: tk.Frame, on_layout):
         self.master = master
         self.on_layout = on_layout
         self.started_at = time.monotonic()
         self.finished_elapsed: int | None = None
-        self.expanded = False
         self.timer_job: str | None = None
         self.frame = tk.Frame(
             master,
             background="#fffaeb",
             highlightbackground="#fedf89",
             highlightthickness=1,
-            cursor="hand2",
         )
         self.frame.pack(fill=tk.X, padx=8, pady=8)
         self.header = tk.Label(
@@ -48,46 +46,61 @@ class _ThinkingBlock:
             foreground="#b54708",
             font=("Segoe UI Emoji", 9, "bold"),
             anchor="w",
-            cursor="hand2",
         )
         self.header.pack(fill=tk.X, padx=10, pady=8)
-        self.text = tk.Label(
-            self.frame,
+        trace = tk.Frame(self.frame, background="#fffaeb", width=660, height=60)
+        trace.pack(fill=tk.X, padx=10, pady=(0, 10))
+        trace.pack_propagate(False)
+        self.text = tk.Text(
+            trace,
+            height=3,
             background="#fffaeb",
             foreground="#7a2e0e",
             font=("Segoe UI", 9),
-            justify=tk.LEFT,
-            anchor="w",
-            wraplength=330,
-            cursor="hand2",
+            wrap=tk.WORD,
+            relief=tk.FLAT,
+            borderwidth=0,
+            highlightthickness=0,
+            state=tk.DISABLED,
         )
-        for widget in (self.frame, self.header, self.text):
-            widget.bind("<Button-1>", self.toggle)
+        scrollbar = tk.Scrollbar(
+            trace,
+            orient=tk.VERTICAL,
+            command=self.text.yview,
+            width=8,
+            relief=tk.FLAT,
+            borderwidth=0,
+        )
+        self.text.configure(yscrollcommand=scrollbar.set)
+        self.text.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        scrollbar.pack(side=tk.RIGHT, fill=tk.Y, padx=(5, 0))
+        self.text.bind("<MouseWheel>", self._on_mousewheel)
         self._refresh_header()
         self.timer_job = master.after(1000, self._tick)
 
     def update(self, text: str):
-        self.text.configure(text=text.rstrip())
+        self.text.configure(state=tk.NORMAL)
+        self.text.delete("1.0", tk.END)
+        self.text.insert("1.0", text.rstrip())
+        self.text.configure(state=tk.DISABLED)
+        self.text.yview_moveto(1.0)
 
     def finish(self):
         if self.finished_elapsed is None:
             self.finished_elapsed = self._elapsed()
         self._cancel_timer()
-        self.expanded = False
-        self.text.pack_forget()
         self._refresh_header()
 
     def cancel_timer(self):
         self._cancel_timer()
 
-    def toggle(self, _event=None):
-        self.expanded = not self.expanded
-        if self.expanded:
-            self.text.pack(fill=tk.X, padx=10, pady=(0, 10))
-        else:
-            self.text.pack_forget()
-        self._refresh_header()
-        self.on_layout()
+    def _on_mousewheel(self, event):
+        if self.finished_elapsed is not None:
+            steps = int(event.delta / 120)
+            if steps == 0 and event.delta:
+                steps = 1 if event.delta > 0 else -1
+            if steps:
+                self.text.yview_scroll(-steps, "units")
         return "break"
 
     def _tick(self):
@@ -100,8 +113,7 @@ class _ThinkingBlock:
     def _refresh_header(self):
         elapsed = self.finished_elapsed if self.finished_elapsed is not None else self._elapsed()
         prefix = "Thought for" if self.finished_elapsed is not None else "Thinking for"
-        arrow = "▾" if self.expanded else "▸"
-        self.header.configure(text=f"💡 {prefix} {_format_elapsed(elapsed)}  {arrow}")
+        self.header.configure(text=f"💡 {prefix} {_format_elapsed(elapsed)}")
 
     def _elapsed(self) -> int:
         return max(0, int(time.monotonic() - self.started_at))
@@ -359,7 +371,6 @@ class ConversationView(tk.Frame):
         if self._thinking_block is None:
             self._remove_waiting_dots()
             self._thinking_block = _ThinkingBlock(self._waiting_bubble, self._scroll_to_bottom)
-            self._text_labels.append(self._thinking_block.text)
         self._thinking_block.update(text)
         self._scroll_to_bottom()
 

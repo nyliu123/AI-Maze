@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+from io import BytesIO
 import json
 import unittest
 from unittest.mock import patch
+from urllib.error import HTTPError
 
 from maze_ollama.agent import (
     InvalidModelOutput,
@@ -69,7 +71,10 @@ class AgentResponseTests(unittest.TestCase):
         self.assertTrue(captured["url"].endswith("/api/chat"))
         self.assertEqual(captured["body"]["format"], OllamaNavigator.ACTION_SCHEMA)
         self.assertTrue(captured["body"]["stream"])
+        self.assertTrue(captured["body"]["shift"])
         self.assertEqual(captured["body"]["options"]["num_ctx"], 16384)
+        self.assertEqual(captured["body"]["options"]["num_keep"], 512)
+        self.assertEqual(captured["body"]["options"]["num_predict"], -1)
         self.assertEqual(
             [message["role"] for message in captured["body"]["messages"]],
             ["system", "system", "user"],
@@ -80,6 +85,21 @@ class AgentResponseTests(unittest.TestCase):
             ["system", "system", "user", "assistant"],
         )
         self.assertIn("thinking", navigator.messages[-1])
+
+    def test_decide_reports_ollama_http_error_detail(self):
+        response = BytesIO(b'{"error":"failed to allocate buffer for kv cache"}')
+        failure = HTTPError(
+            "http://localhost:11434/api/chat",
+            500,
+            "Internal Server Error",
+            {},
+            response,
+        )
+
+        navigator = OllamaNavigator("test-model")
+        with patch("maze_ollama.agent.request.urlopen", side_effect=failure):
+            with self.assertRaisesRegex(RuntimeError, "failed to allocate buffer for kv cache"):
+                navigator.decide(0)
 
     def test_each_request_resends_complete_chat_history(self):
         request_bodies = []

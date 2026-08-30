@@ -16,7 +16,7 @@ The interface provides a centered bird's-eye view, an animated first-person play
 - Automatic, single-step, and manual navigation modes.
 - `W/A/D` and arrow-key controls in manual mode.
 - Animated movement, turning, and wall collisions in both views.
-- Full conversation history, model-thinking display, output repair, and retry feedback for language models.
+- Full conversation history, a three-line scrollable model-thinking display, output repair, and retry feedback for language models.
 - Pause and continue support. Continuing a cancelled request reuses its latest system message instead of adding a duplicate conversation bubble.
 
 ## Requirements
@@ -67,7 +67,8 @@ Edit `settings.json` and select `openai` or `anthropic` with `online_model.model
     "seed": 7,
     "host": "http://localhost:11434",
     "max_steps": 100,
-    "context_size": 32768
+    "context_size": 4096,
+    "thinking_timeout_seconds": 600
   }
 }
 ```
@@ -91,7 +92,8 @@ Values in `settings.json` provide the application defaults. Explicit command-lin
 | `--seed`           | Maze generation seed                              | `8`                         |
 | `--host`           | Ollama service URL                                | `http://localhost:11434`    |
 | `--max-steps`      | Maximum actions in one run                        | `100`                       |
-| `--context-size`   | Ollama context-window size                        | `32768`                     |
+| `--context-size`   | Ollama context-window size                        | `4096`                      |
+| `--thinking-timeout` | Maximum Ollama thinking time in seconds         | `600`                       |
 | `--model-provider` | Hosted API provider (`openai` or `anthropic`) | `openai`                    |
 | `--model-name`     | Hosted model name                                 | `gpt-4.1-mini`              |
 | `--api-key`        | Hosted model API key                              | Loaded from`settings.json`  |

@@ -38,6 +38,12 @@ def main() -> None:
         help="Ollama context window size",
     )
     parser.add_argument(
+        "--thinking-timeout",
+        type=float,
+        default=cli_defaults["thinking_timeout_seconds"],
+        help="Maximum Ollama thinking time in seconds",
+    )
+    parser.add_argument(
         "--model-provider",
         choices=("openai", "anthropic"),
         default=online_model["model_provider"],

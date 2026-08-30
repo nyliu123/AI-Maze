@@ -11,6 +11,7 @@
     "seed": 8,
     "host": "http://localhost:11434",
     "max_steps": 100,
-    "context_size": 32768
+    "context_size": 4096,
+    "thinking_timeout_seconds": 600
   }
 }
